@@ -11,55 +11,46 @@
 [![Crates.io](https://img.shields.io/crates/v/bandmix.svg)](https://crates.io/crates/bandmix)
 [![CI](https://github.com/lehuman/bandmix/workflows/CI/badge.svg)](https://github.com/lehuman/bandmix/actions)
 
-[About](#about) - [Demo](#demo) - [Usage](#usage) - [Related](#related) - [License](#license) - [Contribution](#contribution)
+[About](#about) - [Usage](#usage) - [Related](#related) - [License](#license) - [Contribution](#contribution)
 
 ## Status
 
 <!-- STATUS -->
-**`Prototype`**
+**Active**
 
 ## About
 <!-- DESCRIPTION START -->
-This is a minimal autoplayer of [bandcamp's discover](https://bandcamp.com/discover) section. It plays entire albums listed on the page.
+Bandmix is a terminal player for [Bandcamp Discover](https://bandcamp.com/discover). It queues tracks in album order, remembers listening history, and can display visuals that react to the audio.
 <!-- DESCRIPTION END -->
 
 ### Why
 <!-- WHY START -->
-I wanted a way to automatically play entire albums on the discover page, as I like to listen to whatever albums pop up there.
+Listen through albums from Discover without manually selecting the next track.
 <!-- WHY END -->
-I wrote the app in rust for practice.
-
-## Demo
-
-<!-- DEMO -->
-![Demo](images/demo.gif)
 
 ## Usage
 
-### Requirements
+### Install
 
-> [!IMPORTANT]
-> Linux requires `libasound2-dev` on Debian / Ubuntu or `alsa-lib-devel` on Fedora\
-> If not building, `libasound2` on Debian / Ubuntu or `alsa-lib` on Fedora
+Download a Linux or Windows archive from [GitHub Releases](https://github.com/LeHuman/bandmix/releases) and run the extracted binary in a terminal. On Linux, the binary requires ALSA (`libasound2` on Debian/Ubuntu or `alsa-lib` on Fedora).
 
-- [Rust](https://www.rust-lang.org/) == 2021
+To install from source with a current stable [Rust](https://www.rust-lang.org/) toolchain:
+
+```sh
+cargo install bandmix --locked
+```
+
+Source builds also need CMake and libclang, plus NASM and the MSVC C++ toolchain on Windows, or the ALSA and D-Bus development packages on Linux. Use a CMake version that supports the installed Visual Studio toolchain.
 
 ### Running
 
-There currently are no UI controls for the app. The app can, however, be controlled through media keys or any native media control panel.
-A cache file is created in appdata (or equivalent) to remember songs it has played.
-
-This app has mainly been developed for Windows, with a working build on Debian Linux.
-
 ```sh
-cargo run --release
+bandmix
 ```
 
-### Installing
+Press `p` to play or pause, `n`/`b` for next or previous, `←`/`→` to seek, `s` for settings, and `q` to quit. For command-line options, run `bandmix --help`.
 
-```sh
-cargo install bandmix
-```
+Settings include genre filtering, audio output, and reactive visuals. Frequency-band visuals require no model download; Enhanced and Stems download optional assets when enabled. Bandmix stores settings and listening history in the platform's application directories.
 
 ## Related
 

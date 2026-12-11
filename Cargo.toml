@@ -1,11 +1,24 @@
 [package]
 name = "bandmix"
 authors = ["LeHuman"]
-version = "0.1.6"
+version = "1.0.0"
 edition = "2021"
-description = "A minimal autoplayer of bandcamp's discover section"
+description = "A terminal player for Bandcamp Discover"
 repository = "https://github.com/lehuman/bandmix"
 license = "MIT OR Apache-2.0"
+include = [
+    "/src/**",
+    "/resource/**",
+    "/cmake/**",
+    "/.cargo/config.toml",
+    "/build.rs",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/CONTRIBUTING.md",
+    "/images/bandmix.png",
+    "/LICENSE-APACHE",
+    "/LICENSE-MIT",
+]
 
 [dependencies]
 anyhow = "1.0.104"
@@ -33,7 +46,7 @@ tracing-appender = "0.2.5"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 url = "2.5.8"
 zip = { version = "4.6.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-atomic-config = { path = "../atomic-config" }
+atomic-config = "1.0.0"
 serde = { version = "1.0", features = ["derive"] }
 sha2 = "0.10.9"
 toml = "1.1"

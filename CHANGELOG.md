@@ -2,10 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-11
 
 ### ✨ Features
 
+- :sparkles: Browse the playback queue, settings, and diagnostics in a terminal UI.
+- :sparkles: Choose audio-reactive frequency bands, enhanced pitch and beat cues, or optional stem analysis.
 - :sparkles: Add staged audio output and genre filter controls with saved Blacklist and Whitelist modes.
 - :sparkles: Apply confirmed genre filters to newly admitted albums without changing current or queued songs.
 - :sparkles: Log playback transition timing, delayed preparations, and stalls in the player loop or playback position.
@@ -20,6 +22,11 @@ All notable changes to this project will be documented in this file.
 - :bug: Match Bandcamp genre aliases and apply filter changes while audio startup waits.
 - :bug: Embed the Windows icon resource when cross-compiling, so media controls start.
 - :bug: Start on the first discovered unheard track after a restart, resuming its saved position when applicable, without clearing the selection on a date change.
+
+### 🔧 Build and release
+
+- Use the published `atomic-config` crate for settings; builds no longer require a sibling checkout.
+- Build and verify Linux and Windows release archives and SHA-256 checksums before publishing a tagged release.
 
 ### 📚 Documentation
 
