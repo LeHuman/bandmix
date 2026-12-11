@@ -1,31 +1,121 @@
 name: CD # Continuous Deployment
+
 on:
-  workflow_dispatch:
   push:
     tags:
-      - '[v]?[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]*.[0-9]*.[0-9]*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to build and publish (e.g. v1.0.0). Leave empty on main for a non-publishing preflight.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  PACKAGE: bandmix
+
 jobs:
-  publish:
-    name: Publishing for ${{ matrix.job.os }}
-    runs-on: ${{ matrix.job.os }}
+  verify:
+    name: Verify release metadata
+    runs-on: ubuntu-latest
+    outputs:
+      is_release: ${{ steps.metadata.outputs.is_release }}
+      sha: ${{ steps.metadata.outputs.sha }}
+      tag: ${{ steps.metadata.outputs.tag }}
+      version: ${{ steps.metadata.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Resolve version and validate tag
+        id: metadata
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' && -n "${INPUT_TAG:-}" ]]; then
+            tag="$INPUT_TAG"
+            if ! git rev-parse --verify --quiet "refs/tags/${tag}^{commit}" >/dev/null; then
+              git fetch --force origin "refs/tags/${tag}:refs/tags/${tag}"
+            fi
+            tag_sha="$(git rev-parse "refs/tags/${tag}^{commit}")"
+            git checkout --detach "$tag_sha"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="$GITHUB_REF_NAME"
+            tag_sha="$(git rev-parse "refs/tags/${tag}^{commit}")"
+            if [[ "$tag_sha" != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag '$tag' points at $tag_sha, not the event commit $GITHUB_SHA" >&2
+              exit 1
+            fi
+          else
+            tag=""
+          fi
+
+          version="$(cargo metadata --locked --no-deps --format-version 1 \
+            | jq -r --arg pkg "$PACKAGE" '.packages[] | select(.name == $pkg) | .version')"
+          if [[ -z "$version" || "$version" == "null" ]]; then
+            echo "::error::Could not read $PACKAGE version from Cargo.toml" >&2
+            exit 1
+          fi
+
+          if [[ -n "$tag" ]]; then
+            if [[ "$tag" != "v$version" ]]; then
+              echo "::error::Tag '$tag' does not match Cargo.toml version 'v$version'" >&2
+              exit 1
+            fi
+            if [[ "$(git rev-parse HEAD)" != "$tag_sha" ]]; then
+              echo "::error::Checked out commit is not the commit of tag '$tag'" >&2
+              exit 1
+            fi
+            echo "::notice::Release run for $tag at $(git rev-parse HEAD)"
+            echo "is_release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Preflight run for $PACKAGE $version; nothing will be published"
+            echo "is_release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.os-name }}
+    needs: verify
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        rust: [stable]
-        job:
+        include:
           - os: ubuntu-latest
             os-name: linux
             target: x86_64-unknown-linux-gnu
-            architecture: x86_64
-            binary-postfix: ""
-            use-cross: false
+            arch: x86_64
+            binary: bandmix
           - os: windows-latest
             os-name: windows
             target: x86_64-pc-windows-msvc
-            architecture: x86_64
-            binary-postfix: ".exe"
-            use-cross: false
+            arch: x86_64
+            binary: bandmix.exe
     steps:
-      - name: Install packages
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+      - name: Install Linux packages
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -y
@@ -34,79 +124,141 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          choco install -y nasm
-          if (Test-Path "C:\Program Files\NASM") {
-            Add-Content -Path $env:GITHUB_PATH -Value "C:\Program Files\NASM"
+          choco install -y nasm --no-progress
+          $nasm = 'C:\Program Files\NASM'
+          if (Test-Path $nasm) {
+            Add-Content -Path $env:GITHUB_PATH -Value $nasm
           }
-      - name: Checkout repository
-        uses: actions/checkout@v5
+
+          # bindgen (used by the network stack) needs libclang.
+          $llvm = 'C:\Program Files\LLVM\bin'
+          if (-not (Test-Path (Join-Path $llvm 'libclang.dll'))) {
+            choco install -y llvm --no-progress
+          }
+          if (-not (Test-Path (Join-Path $llvm 'libclang.dll'))) {
+            throw "libclang.dll not found under $llvm"
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "LIBCLANG_PATH=$llvm"
       - name: Install Rust toolchain
-        uses: actions-rs/toolchain@v1
+        uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: ${{ matrix.rust }}
-          target: ${{ matrix.job.target }}
-          profile: minimal
-          override: true
+          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
       - name: Cargo build
-        uses: actions-rs/cargo@v1
-        with:
-          command: build
-          use-cross: ${{ matrix.job.use-cross }}
-          toolchain: ${{ matrix.rust }}
-          args: --release --target ${{ matrix.job.target }}
-      - name: install strip command
-        shell: bash
-        run: |
-          if [[ ${{ matrix.job.target }} == aarch64-unknown-linux-gnu ]]; then
-              sudo apt update
-              sudo apt-get install -y binutils-aarch64-linux-gnu
-          fi
-      - name: Packaging final binary
-        shell: bash
-        run: |
-          cd target/${{ matrix.job.target }}/release
-
-          ####### reduce binary size by removing debug symbols #######
-          BINARY_NAME=bandmix${{ matrix.job.binary-postfix }}
-          if [[ ${{ matrix.job.target }} == aarch64-unknown-linux-gnu ]]; then
-            GCC_PREFIX="aarch64-linux-gnu-"
-          else
-            GCC_PREFIX=""
-          fi
-          "$GCC_PREFIX"strip $BINARY_NAME
-
-          ########## create tar.gz ##########
-          RELEASE_NAME=bandmix-${GITHUB_REF/refs\/tags\//}-${{ matrix.job.os-name }}-${{ matrix.job.architecture }}
-          tar czvf $RELEASE_NAME.tar.gz $BINARY_NAME
-
-          ########## create sha256 ##########
-          if [[ ${{ runner.os }} == 'Windows' ]]; then
-            certutil -hashfile $RELEASE_NAME.tar.gz sha256 | grep -E [A-Fa-f0-9]{64} > $RELEASE_NAME.sha256
-          else
-            shasum -a 256 $RELEASE_NAME.tar.gz > $RELEASE_NAME.sha256
-          fi
-      - name: Releasing assets
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            target/${{ matrix.job.target }}/release/bandmix-*.tar.gz
-            target/${{ matrix.job.target }}/release/bandmix-*.sha256
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CARGO_PROFILE_RELEASE_STRIP: "true"
+        run: cargo build --locked --release --target ${{ matrix.target }}
+      - name: Package archive and checksum
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          if [[ -n "$RELEASE_TAG" ]]; then
+            label="$RELEASE_TAG"
+          else
+            label="preflight-${GITHUB_SHA::7}"
+          fi
+
+          binary="target/${{ matrix.target }}/release/${{ matrix.binary }}"
+          test -f "$binary"
+
+          name="bandmix-${label}-${{ matrix.os-name }}-${{ matrix.arch }}"
+          mkdir -p dist
+          tar -czf "dist/${name}.tar.gz" -C "$(dirname "$binary")" "$(basename "$binary")"
+          (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
+      - name: Upload archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.os-name }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
   publish-cargo:
-    name: Publishing to Cargo
+    name: Publish crate to crates.io
+    needs: [verify, build]
+    if: needs.verify.outputs.is_release == 'true' && (github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.tag != ''))
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: cargo-publish
+      cancel-in-progress: false
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
       - name: Install packages
         run: |
           sudo apt-get update -y
           sudo apt-get install -y pkg-config alsa libasound2-dev libdbus-1-dev openssl cmake perl libclang-dev
-      - name: Checkout repository
-        uses: actions/checkout@v5
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo publish
+      - name: Check crates.io for existing version
+        id: crates
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          status="$(curl -sS --retry 3 --retry-delay 2 -o /dev/null -w '%{http_code}' \
+            -H 'User-Agent: bandmix-ci (https://github.com/lehuman/bandmix)' \
+            "https://crates.io/api/v1/crates/${PACKAGE}/${VERSION}")"
+          case "$status" in
+            200)
+              echo "published=true" >> "$GITHUB_OUTPUT"
+              echo "::notice::$PACKAGE $VERSION is already published on crates.io; skipping cargo publish"
+              ;;
+            404)
+              echo "published=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::Unexpected crates.io response for $PACKAGE $VERSION: HTTP $status" >&2
+              exit 1
+              ;;
+          esac
+      - name: Publish crate
+        if: steps.crates.outputs.published == 'false'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish --locked
+
+  release:
+    name: Create GitHub release
+    needs: [verify, build, publish-cargo]
+    if: needs.verify.outputs.is_release == 'true' && (github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.tag != ''))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      - name: Download archives
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Verify and combine checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          cat ./*.sha256 > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          ls -l
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.verify.outputs.tag }}
+          name: ${{ needs.verify.outputs.tag }}
+          generate_release_notes: true
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: dist/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
