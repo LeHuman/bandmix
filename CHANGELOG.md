@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.1] - 2026-12-11
+
+### 🐛 Bug Fixes
+
+- :bug: Follow redirects when downloading visualizer assets, restoring Stems model downloads from Hugging Face.
+
 ## [1.0.0] - 2026-12-11
 
 ### ✨ Features
