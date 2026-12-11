@@ -148,6 +148,9 @@ pub(super) struct HttpsClient(wreq::Client);
 pub(super) fn https_client(timeout: Duration) -> Result<HttpsClient> {
     wreq::Client::builder()
         .https_only(true)
+        // wreq defaults to `Policy::none`, unlike reqwest. Hugging Face redirects
+        // pinned model files to its CDN, so asset downloads must follow redirects.
+        .redirect(wreq::redirect::Policy::limited(10))
         .connect_timeout(Duration::from_secs(10))
         .timeout(timeout)
         .build()
@@ -407,7 +410,6 @@ fn verify(bytes: &[u8], size: usize, hash: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn disabled_cleanup_removes_only_its_model() {
         let dir = tempfile::tempdir().unwrap();
