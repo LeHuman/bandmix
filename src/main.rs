@@ -3704,7 +3704,7 @@ fn windows_stems_live_trial() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::log_buffer::{BufferLayer, LogBuffer};
+    use crate::log_buffer::{test_capture_guard, BufferLayer, LogBuffer};
     use tracing_subscriber::prelude::*;
 
     #[tokio::test]
@@ -3720,15 +3720,18 @@ mod tests {
             handle: tokio::spawn(std::future::pending()),
         };
 
-        tracing::subscriber::with_default(subscriber, || {
-            preparation.report_if_slow(
-                started_at + STALL_THRESHOLD - Duration::from_millis(1),
-                "load",
-            );
-            assert!(buffer.recent(10).is_empty());
-            preparation.report_if_slow(started_at + STALL_THRESHOLD, "load");
-            preparation.report_if_slow(started_at + STALL_THRESHOLD * 2, "load");
-        });
+        {
+            let _guard = test_capture_guard();
+            tracing::subscriber::with_default(subscriber, || {
+                preparation.report_if_slow(
+                    started_at + STALL_THRESHOLD - Duration::from_millis(1),
+                    "load",
+                );
+                assert!(buffer.recent(10).is_empty());
+                preparation.report_if_slow(started_at + STALL_THRESHOLD, "load");
+                preparation.report_if_slow(started_at + STALL_THRESHOLD * 2, "load");
+            });
+        }
 
         let lines = buffer.recent(10);
         assert_eq!(lines.len(), 1);

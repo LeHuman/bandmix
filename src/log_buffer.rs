@@ -28,6 +28,23 @@ pub struct LogBuffer {
     inner: Arc<Mutex<VecDeque<String>>>,
 }
 
+#[cfg(test)]
+pub(crate) fn test_capture_guard() -> std::sync::MutexGuard<'static, ()> {
+    use std::sync::{Mutex, Once};
+
+    static FLOOR: Once = Once::new();
+    static LOCK: Mutex<()> = Mutex::new(());
+
+    FLOOR.call_once(|| {
+        let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
+        tracing::callsite::rebuild_interest_cache();
+    });
+
+    let guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    tracing::callsite::rebuild_interest_cache();
+    guard
+}
+
 impl Default for LogBuffer {
     fn default() -> Self {
         Self::new()

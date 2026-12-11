@@ -1,0 +1,2 @@
+# The stem notices are embedded and checked against upstream SHA-256 pins.
+src/reactive/stem_notices/* text eol=lf

@@ -178,8 +178,11 @@ fn read_pcm_fixture(path: &std::path::Path) -> anyhow::Result<Vec<i16>> {
         "expected 34-40 seconds of stereo s16le PCM at 44.1 kHz"
     );
     Ok(bytes
-        .chunks_exact(2)
-        .map(|s| i16::from_le_bytes([s[0], s[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .copied()
+        .map(i16::from_le_bytes)
         .collect())
 }
 

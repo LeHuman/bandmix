@@ -25,7 +25,9 @@ fn read_pcm(path: &Path) -> Result<Vec<[f32; 2]>> {
         "expected <=12 seconds of 44.1 kHz stereo f32le PCM"
     );
     Ok(bytes
-        .chunks_exact(8)
+        .as_chunks::<8>()
+        .0
+        .iter()
         .map(|b| {
             [
                 f32::from_le_bytes(b[..4].try_into().unwrap()),

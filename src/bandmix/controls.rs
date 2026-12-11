@@ -56,7 +56,7 @@ impl MediaControlsSession {
     pub fn pump_platform_events(&self) -> bool {
         #[cfg(target_os = "windows")]
         {
-            return pump_windows_messages();
+            pump_windows_messages()
         }
 
         #[cfg(not(target_os = "windows"))]

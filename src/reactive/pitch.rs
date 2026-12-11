@@ -382,10 +382,14 @@ fn choose_pitch_class(values: &[f32]) -> Result<Option<(u8, f32)>> {
         bail!("Basic Pitch note output contains non-finite values");
     }
 
-    let frames = values.chunks_exact(NOTE_BINS);
+    let (frames, _) = values.as_chunks::<NOTE_BINS>();
     let mut scores = [0.0_f32; 12];
     let mut active_frames = 0;
-    for frame in frames.skip(USEFUL_FRAME_START).take(USEFUL_FRAME_COUNT) {
+    for frame in frames
+        .iter()
+        .skip(USEFUL_FRAME_START)
+        .take(USEFUL_FRAME_COUNT)
+    {
         let mut best: Option<(usize, f32)> = None;
         let mut second_best: Option<(usize, f32)> = None;
         for (bin, activation) in frame.iter().copied().enumerate() {
@@ -462,7 +466,7 @@ mod tests {
     fn loud_single_pitch_class_returns_c_chroma_with_finite_confidence() {
         let mut notes = vec![0.0_f32; OUTPUT_FRAMES * NOTE_BINS];
         // MIDI 60 (middle C) is bin 39 because Basic Pitch begins at MIDI 21.
-        for frame in notes.chunks_exact_mut(NOTE_BINS) {
+        for frame in notes.as_chunks_mut::<NOTE_BINS>().0 {
             frame[39] = 0.8;
             frame[40] = 0.1;
         }
@@ -481,7 +485,7 @@ mod tests {
         );
 
         let mut notes = vec![0.0_f32; OUTPUT_FRAMES * NOTE_BINS];
-        for frame in notes.chunks_exact_mut(NOTE_BINS) {
+        for frame in notes.as_chunks_mut::<NOTE_BINS>().0 {
             frame[39] = 0.6;
             frame[43] = 0.5;
         }
@@ -494,7 +498,9 @@ mod tests {
         assert_eq!(choose_pitch_class(&notes).unwrap(), None);
 
         for frame in notes
-            .chunks_exact_mut(NOTE_BINS)
+            .as_chunks_mut::<NOTE_BINS>()
+            .0
+            .iter_mut()
             .skip(USEFUL_FRAME_START)
             .take(USEFUL_FRAME_COUNT)
         {

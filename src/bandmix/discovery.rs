@@ -133,7 +133,7 @@ impl DiscoveryRun {
     }
 
     fn stop_requested(&self) -> bool {
-        GENERATION.load(Relaxed) != self.generation || self.stop_workers.load(SeqCst)
+        self.stop_workers.load(SeqCst)
     }
 
     fn subscribe_stop(&self) -> watch::Receiver<bool> {

@@ -144,6 +144,7 @@ mod tests {
 
     #[test]
     fn reload_filter_updates_captured_log_levels() {
+        let _guard = crate::log_buffer::test_capture_guard();
         let buffer = LogBuffer::new();
         let (filter, handle) =
             reload::Layer::new(EnvFilter::new(LogLevel::Error.filter_directive()));

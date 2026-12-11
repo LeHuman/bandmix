@@ -2021,8 +2021,9 @@ mod segment_tests {
 
     #[test]
     fn preparation_and_source_logs_use_ids_not_urls() {
-        use crate::log_buffer::{BufferLayer, LogBuffer};
+        use crate::log_buffer::{test_capture_guard, BufferLayer, LogBuffer};
 
+        let _guard = test_capture_guard();
         let buffer = LogBuffer::new();
         let subscriber = tracing_subscriber::registry().with(BufferLayer::new(buffer.clone()));
         let runtime = tokio::runtime::Builder::new_current_thread()
