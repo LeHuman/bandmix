@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=BandMix
+Comment=A minimal autoplayer of bandcamp's discover section
+Exec=bandmix
+Icon=bandmix
+Terminal=true
+Categories=AudioVideo;Music;

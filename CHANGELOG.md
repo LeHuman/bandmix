@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### ✨ Features
+
+- :sparkles: Add staged audio output and genre filter controls with saved Blacklist and Whitelist modes.
+- :sparkles: Apply confirmed genre filters to newly admitted albums without changing current or queued songs.
+- :sparkles: Log playback transition timing, delayed preparations, and stalls in the player loop or playback position.
+- :sparkles: Prepare the next song early for automatic transitions within the same album.
+- :sparkles: Show genre and tag hints in the now-playing header when available.
+
+### 🐛 Bug Fixes
+
+- :bug: Preserve loaded track identity through navigation, end-of-track handling, and restart restoration.
+- :bug: Keep queued tracks playable after discovery exhausts.
+- :bug: Save playback position and listening history atomically, with backup recovery after interrupted writes.
+- :bug: Match Bandcamp genre aliases and apply filter changes while audio startup waits.
+- :bug: Embed the Windows icon resource when cross-compiling, so media controls start.
+- :bug: Start on the first discovered unheard track after a restart, resuming its saved position when applicable, without clearing the selection on a date change.
+
+### 📚 Documentation
+
+- :memo: Update navigation, filtering, and restore behavior documentation.
+
 ## [0.1.6] - 2025-08-24
 
 ### 🚀 Features

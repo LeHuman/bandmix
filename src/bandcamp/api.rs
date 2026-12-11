@@ -1,17 +1,17 @@
 #![allow(non_camel_case_types, unreachable_patterns)]
 use super::super::http_client::HTTPClient;
-use once_cell::sync::Lazy;
 use std::collections::HashMap;
+use std::sync::LazyLock;
 use url::Url;
 
 pub struct Api<'a> {
     base_url: &'a str,
-    client: Lazy<HTTPClient>,
+    client: LazyLock<HTTPClient>,
 }
 
 pub static DISCOVER_API: Api = Api {
     base_url: "https://bandcamp.com/api/discover/3",
-    client: Lazy::new(|| HTTPClient::new("bandmix", "api", u32::MAX)),
+    client: LazyLock::new(HTTPClient::from_bandcamp_defaults),
 };
 
 #[derive(Clone, Default)]
@@ -20,7 +20,9 @@ pub struct Function {
     parameters: HashMap<String, String>,
 }
 
-#[derive(Debug, PartialEq, Default, strum::EnumString, strum::Display)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, strum::EnumIter, strum::EnumString, strum::Display,
+)]
 pub enum Genre {
     #[default]
     all,
@@ -62,6 +64,94 @@ pub enum Genre {
     kids,
     audiobooks,
     latin,
+}
+
+impl Genre {
+    pub(crate) const fn slug(self) -> &'static str {
+        match self {
+            Self::all => "all",
+            Self::electronic => "electronic",
+            Self::rock => "rock",
+            Self::metal => "metal",
+            Self::alternative => "alternative",
+            Self::hip_hop_rap => "hip-hop-rap",
+            Self::experimental => "experimental",
+            Self::punk => "punk",
+            Self::folk => "folk",
+            Self::pop => "pop",
+            Self::ambient => "ambient",
+            Self::soundtrack => "soundtrack",
+            Self::world => "world",
+            Self::jazz => "jazz",
+            Self::acoustic => "acoustic",
+            Self::funk => "funk",
+            Self::r_b_soul => "r-b-soul",
+            Self::devotional => "devotional",
+            Self::classical => "classical",
+            Self::reggae => "reggae",
+            Self::podcasts => "podcasts",
+            Self::country => "country",
+            Self::spoken_word => "spoken-word",
+            Self::comedy => "comedy",
+            Self::blues => "blues",
+            Self::kids => "kids",
+            Self::audiobooks => "audiobooks",
+            Self::latin => "latin",
+        }
+    }
+
+    pub(crate) const fn label(self) -> Option<&'static str> {
+        match self {
+            Self::all => None,
+            Self::electronic => Some("Electronic"),
+            Self::rock => Some("Rock"),
+            Self::metal => Some("Metal"),
+            Self::alternative => Some("Alternative"),
+            Self::hip_hop_rap => Some("Hip-hop/Rap"),
+            Self::experimental => Some("Experimental"),
+            Self::punk => Some("Punk"),
+            Self::folk => Some("Folk"),
+            Self::pop => Some("Pop"),
+            Self::ambient => Some("Ambient"),
+            Self::soundtrack => Some("Soundtrack"),
+            Self::world => Some("World"),
+            Self::jazz => Some("Jazz"),
+            Self::acoustic => Some("Acoustic"),
+            Self::funk => Some("Funk"),
+            Self::r_b_soul => Some("R&B/Soul"),
+            Self::devotional => Some("Devotional"),
+            Self::classical => Some("Classical"),
+            Self::reggae => Some("Reggae"),
+            Self::podcasts => Some("Podcasts"),
+            Self::country => Some("Country"),
+            Self::spoken_word => Some("Spoken word"),
+            Self::comedy => Some("Comedy"),
+            Self::blues => Some("Blues"),
+            Self::kids => Some("Kids"),
+            Self::audiobooks => Some("Audiobooks"),
+            Self::latin => Some("Latin"),
+        }
+    }
+
+    pub(crate) const fn alias(self) -> Option<&'static str> {
+        match self {
+            Self::hip_hop_rap => Some("hip-hop/rap"),
+            Self::r_b_soul => Some("r&b/soul"),
+            Self::spoken_word => Some("spoken word"),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn filter_slugs() -> &'static [&'static str] {
+        use strum::IntoEnumIterator;
+        static SLUGS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+            Genre::iter()
+                .filter(|genre| *genre != Genre::all)
+                .map(Genre::slug)
+                .collect()
+        });
+        &SLUGS
+    }
 }
 
 #[derive(Debug, PartialEq, Default, strum::EnumString, strum::Display)]
@@ -154,12 +244,11 @@ impl Api<'_> {
         Ok(url.to_owned())
     }
 
-    pub fn request(&self, url: Url) -> Result<String, Box<dyn std::error::Error>> {
-        let result = self.client.fetch(url);
-
-        let Ok(body) = result else {
-            return Err("Failed to get result from api".into());
-        };
+    pub async fn request_async(
+        &self,
+        url: Url,
+    ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        let body = self.client.fetch_async(url).await?;
 
         let json = String::from_utf8(body)?;
         if !gjson::valid(&json) {
@@ -170,15 +259,14 @@ impl Api<'_> {
     }
 }
 
-#[test]
-fn test_query_request() {
+#[tokio::test]
+async fn test_query_request() {
     let url = DISCOVER_API
         .build_query(&Function::get_web(0, None, None, None, None))
         .expect("Failed to build url");
 
-    let mut _res: Result<String, Box<dyn std::error::Error>> = Ok(String::default());
-    _res = DISCOVER_API.request(url);
+    let res = DISCOVER_API.request_async(url).await;
 
-    assert!(_res.is_ok());
-    assert!(_res.unwrap() != String::default());
+    assert!(res.is_ok());
+    assert!(!res.unwrap().is_empty());
 }

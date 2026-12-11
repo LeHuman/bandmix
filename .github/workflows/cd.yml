@@ -29,7 +29,15 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y pkg-config alsa libasound2-dev libdbus-1-dev openssl
+          sudo apt-get install -y pkg-config alsa libasound2-dev libdbus-1-dev openssl cmake perl libclang-dev
+      - name: Install Windows build dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install -y nasm
+          if (Test-Path "C:\Program Files\NASM") {
+            Add-Content -Path $env:GITHUB_PATH -Value "C:\Program Files\NASM"
+          }
       - name: Checkout repository
         uses: actions/checkout@v5
       - name: Install Rust toolchain
@@ -93,7 +101,7 @@ jobs:
       - name: Install packages
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y pkg-config alsa libasound2-dev libdbus-1-dev openssl
+          sudo apt-get install -y pkg-config alsa libasound2-dev libdbus-1-dev openssl cmake perl libclang-dev
       - name: Checkout repository
         uses: actions/checkout@v5
       - name: Install Rust toolchain

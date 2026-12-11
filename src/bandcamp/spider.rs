@@ -2,16 +2,16 @@
 
 use anyhow::{Ok, Result};
 use html_escape::decode_html_entities;
-use once_cell::sync::Lazy;
 use scraper::{Html, Selector};
 use std::collections::BTreeMap;
+use std::sync::{Arc, LazyLock};
 use tracing::{trace, warn};
 use url::Url;
 
 use super::super::http_client::HTTPClient;
 use super::models::{Album, Track};
 
-static CLIENT: Lazy<HTTPClient> = Lazy::new(|| HTTPClient::new("bandmix", "spider", u32::MAX));
+static CLIENT: LazyLock<HTTPClient> = LazyLock::new(HTTPClient::from_bandcamp_defaults);
 
 /// Parse data from the node: `document.querySelector('script[data-tralbum]')`
 fn scrape_by_data_tralbum(dom: &Html) -> Option<Album> {
@@ -20,52 +20,43 @@ fn scrape_by_data_tralbum(dom: &Html) -> Option<Album> {
 
     let mut album = Album::default();
 
-    for (name, val) in &element.value().attrs {
+    if let Some(val) = element.value().attr("data-embed") {
         let data = gjson::get(val.trim(), "@this");
+        album.id = data
+            .get("tralbum_param.value")
+            .to_string()
+            .parse::<u32>()
+            .unwrap_or(0);
+        album.artist = Arc::from(data.get("artist").to_string());
+        album.name = Arc::from(data.get("album_title").to_string());
+    }
 
-        if &name.local == "data-embed" {
-            album.id = data
-                .get("tralbum_param.value")
-                .to_string()
-                .parse::<u32>()
-                .unwrap_or(0);
-            album.artist = data.get("artist").to_string();
-            album.name = data.get("album_title").to_string();
+    if let Some(val) = element.value().attr("data-tralbum") {
+        let data = gjson::get(val.trim(), "@this");
+        if album.name.is_empty() {
+            album.name = Arc::from(data.get("current.title").to_string());
         }
-
-        if &name.local == "data-tralbum" {
-            if album.name.is_empty() {
-                album.name = data.get("current.title").to_string();
-            }
-            let mut count = 0;
-
-            album.release_date = data.get("album_release_date").to_string();
-            album.tracks = data
-                .get("trackinfo")
-                .array()
-                .iter()
-                .enumerate()
-                .map(|(index, item)| {
-                    let id = item
-                        .get("track_id")
-                        .to_string()
-                        .parse::<u32>()
-                        .unwrap_or(count);
-                    count += 1;
-                    (
+        album.release_date = Arc::from(data.get("album_release_date").to_string());
+        album.tracks = data
+            .get("trackinfo")
+            .array()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, item)| {
+                let id = item.get("track_id").to_string().parse::<u32>().ok()?;
+                Some((
+                    id,
+                    Track {
                         id,
-                        Track {
-                            id,
-                            num: (index + 1) as i32,
-                            name: item.get("title").to_string(),
-                            url: item.get("file.mp3-128").to_string(),
-                            // lyrics: None,
-                            album_id: album.id,
-                        },
-                    )
-                })
-                .collect();
-        }
+                        num: (index + 1) as i32,
+                        name: Arc::from(item.get("title").to_string()),
+                        url: Arc::from(item.get("file.mp3-128").to_string()),
+                        // lyrics: None,
+                        album_id: album.id,
+                    },
+                ))
+            })
+            .collect();
     }
 
     if album.id == 0 {
@@ -82,8 +73,8 @@ fn find_track_album_by_name(dom: &Html, track_name: &gjson::Value) -> Option<Alb
 
 /// Parse data from the node: `document.querySelector('script[type="application/ld+json"]')`
 fn scrape_by_application_ld_json(dom: &Html) -> Option<Album> {
-    let selector = Selector::parse("script[type='application/ld+json']").unwrap();
-    let element = dom.select(&selector).next().unwrap();
+    let selector = Selector::parse("script[type='application/ld+json']").ok()?;
+    let element = dom.select(&selector).next()?;
 
     let json = element.inner_html();
     let json = json.as_str();
@@ -98,8 +89,8 @@ fn scrape_by_application_ld_json(dom: &Html) -> Option<Album> {
 
     // println!("{}", item);
 
-    album.name = item.get("name").to_string();
-    album.url = item.get("mainEntityOfPage").to_string(); // Use @id instead?
+    album.name = Arc::from(item.get("name").to_string());
+    album.url = Arc::from(item.get("mainEntityOfPage").to_string()); // Use @id instead?
     album.id = item
         .get("albumRelease.#(additionalProperty.#(value=a)).additionalProperty.#(name=item_id).value")
         .to_string()
@@ -127,11 +118,11 @@ fn scrape_by_application_ld_json(dom: &Html) -> Option<Album> {
         .collect::<Vec<_>>()
         .join(", ");
 
-    album.tags = Some(tags);
-    album.release_date = item.get("datePublished").to_string();
-    album.album_art_url = Some(item.get("image").to_string());
-    album.artist = item.get("byArtist.name").to_string();
-    album.artist_art_url = Some(item.get("byArtist.image").to_string());
+    album.tags = Some(Arc::from(tags));
+    album.release_date = Arc::from(item.get("datePublished").to_string());
+    album.album_art_url = Some(Arc::from(item.get("image").to_string()));
+    album.artist = Arc::from(item.get("byArtist.name").to_string());
+    album.artist_art_url = Some(Arc::from(item.get("byArtist.image").to_string()));
 
     let tracks = item.get("track.itemListElement");
 
@@ -150,14 +141,14 @@ fn scrape_by_application_ld_json(dom: &Html) -> Option<Album> {
             tralbum_album = tralbum_album.or(find_track_album_by_name(dom, &track_name));
             if let Some(tralbum_album) = &tralbum_album {
                 let track_url = tralbum_album.tracks.iter().find_map(|(_id, inner_track)| {
-                    if inner_track.name == track_name.str() {
+                    if inner_track.name.as_ref() == track_name.str() {
                         Some(inner_track.url.clone())
                     } else {
                         None
                     }
                 });
                 if let Some(track_url) = track_url {
-                    url = track_url;
+                    url = track_url.to_string();
                 } else {
                     // no url is found for the track's file
                     warn!("No downloadable url found for '{}', skipping.", &track_name);
@@ -174,8 +165,8 @@ fn scrape_by_application_ld_json(dom: &Html) -> Option<Album> {
             Track {
                 id: track_id,
                 num: 1,
-                name: track_name.to_string().replace('/', ":"),
-                url,
+                name: Arc::from(track_name.to_string().replace('/', ":")),
+                url: Arc::from(url),
                 // lyrics: None,
                 album_id: album.id,
             },
@@ -198,14 +189,14 @@ fn scrape_by_application_ld_json(dom: &Html) -> Option<Album> {
                 tralbum_album = tralbum_album.or(find_track_album_by_name(dom, &track_name));
                 if let Some(tralbum_album) = &tralbum_album {
                     let track_url = tralbum_album.tracks.iter().find_map(|(_id, inner_track)| {
-                        if inner_track.name == track_name.str() {
+                        if inner_track.name.as_ref() == track_name.str() {
                             Some(inner_track.url.clone())
                         } else {
                             None
                         }
                     });
                     if let Some(track_url) = track_url {
-                        url = track_url;
+                        url = track_url.to_string();
                     } else {
                         // no url is found for the track's file
                         warn!("No downloadable url found for '{}', skipping.", &track_name);
@@ -225,8 +216,8 @@ fn scrape_by_application_ld_json(dom: &Html) -> Option<Album> {
                 Track {
                     id: track_id,
                     num: track.get("position").i32(),
-                    name,
-                    url: decode_html_entities(&url).to_string(),
+                    name: Arc::from(name),
+                    url: Arc::from(decode_html_entities(&url).to_string()),
                     // lyrics: Some(track.get("item.recordingOf.lyrics.text").to_string()),
                     album_id: album.id,
                 },
@@ -235,8 +226,8 @@ fn scrape_by_application_ld_json(dom: &Html) -> Option<Album> {
         retval
     };
 
-    album.name = String::from(html_escape::decode_html_entities(&album.name));
-    album.artist = String::from(html_escape::decode_html_entities(&album.artist));
+    album.name = Arc::from(html_escape::decode_html_entities(&album.name));
+    album.artist = Arc::from(html_escape::decode_html_entities(&album.artist));
 
     Some(album)
 }
@@ -244,32 +235,52 @@ fn scrape_by_application_ld_json(dom: &Html) -> Option<Album> {
 /// Facade for `scrape_by_*` methods.
 /// Calls `scrape_by_application_ld_json` or `scrape_by_data_tralbum` internal methods if first fails.
 fn get_album(dom: &Html) -> Option<Album> {
-    scrape_by_application_ld_json(dom)
+    scrape_by_application_ld_json(dom).or_else(|| scrape_by_data_tralbum(dom))
 }
 
 /// Get [`Html`] of a page.
-fn fetch_html(url: &str) -> Result<Html> {
+async fn fetch_html_async(url: &str) -> Result<Html> {
     let url = Url::parse(url)?;
 
-    let result = CLIENT.fetch(url)?;
+    let result = CLIENT.fetch_async(url).await?;
     let body = String::from_utf8(result)?;
 
     Ok(Html::parse_document(body.as_ref()))
 }
 
-pub fn fetch_album(url: &str) -> Option<Album> {
-    let html = fetch_html(url).ok()?;
-    let album = get_album(&html)?;
-    Some(album)
+pub async fn fetch_album_result(url: &str) -> Result<Album> {
+    let html = fetch_html_async(url).await?;
+    get_album(&html).ok_or_else(|| anyhow::anyhow!("Failed to parse album from {url}"))
 }
 
-#[test]
-fn test_get_album() {
+#[tokio::test]
+async fn test_get_album() {
     let mut _result = false;
-    let html = fetch_html("https://loscampesinos.bandcamp.com/album/all-hell")
+    let html = fetch_html_async("https://loscampesinos.bandcamp.com/album/all-hell")
+        .await
         .expect("Failed to get html");
     let _album = get_album(&html).expect("Failed to get Album");
     println!("{_album}");
     _result = true;
     assert!(_result, "Failed to fetch album")
+}
+
+#[test]
+fn get_album_falls_back_when_json_ld_missing_and_ignores_attr_order() {
+    let html = Html::parse_document(
+        r#"<html><head></head><body>
+        <script
+            data-tralbum='{"current":{"title":"Fall Back"},"album_release_date":"2026","trackinfo":[{"track_id":901,"title":"Track One","file":{"mp3-128":"https://example.test/1.mp3"}},{"track_id":"bad","title":"Broken","file":{"mp3-128":"https://example.test/2.mp3"}}]}'
+            data-embed='{"tralbum_param":{"value":42},"artist":"Artist","album_title":"Embed Title"}'
+        ></script>
+        </body></html>"#,
+    );
+    let album = get_album(&html).expect("fallback should parse without JSON-LD");
+    assert_eq!(album.id, 42);
+    assert_eq!(album.name.as_ref(), "Embed Title");
+    assert_eq!(album.artist.as_ref(), "Artist");
+    assert_eq!(album.tracks.len(), 1);
+    let track = album.tracks.get(&901).expect("valid track preserved");
+    assert_eq!(track.album_id, 42);
+    assert_eq!(track.num, 1);
 }

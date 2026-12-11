@@ -1,0 +1,6 @@
+[env]
+CMAKE_TOOLCHAIN_FILE_x86_64_pc_windows_gnu = { value = "cmake/x86_64-pc-windows-gnu.cmake", relative = true }
+BORING_BSSL_RUST_CPPLIB_x86_64_pc_windows_gnu = "static=stdc++"
+
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-L", "native=/usr/x86_64-w64-mingw32/sys-root/mingw/lib"]

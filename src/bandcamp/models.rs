@@ -1,18 +1,20 @@
 // https://github.com/pombadev/sunny/blob/8643b3c030c3ddc310111dda9c607108317b6140/src/lib/models.rs
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 pub type AlbumID = u32;
 pub type TrackID = u32;
 pub type TrackNum = i32;
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Track {
     pub id: TrackID,
     pub num: TrackNum,
-    pub name: String,
-    pub url: String,
+    pub name: Arc<str>,
+    pub url: Arc<str>,
     // pub lyrics: Option<String>,
+    #[allow(dead_code)] // Retained for scraped album metadata parity and tests.
     pub album_id: AlbumID,
 }
 
@@ -28,18 +30,18 @@ impl std::fmt::Display for Track {
     }
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Clone)]
 pub struct Album {
     pub id: AlbumID,
-    pub artist: String,
-    pub name: String,
-    pub url: String,
-    pub release_date: String,
+    pub artist: Arc<str>,
+    pub name: Arc<str>,
+    pub url: Arc<str>,
+    pub release_date: Arc<str>,
     pub featured_track_num: Option<TrackNum>,
     pub tracks: BTreeMap<TrackID, Track>,
-    pub tags: Option<String>,
-    pub album_art_url: Option<String>,
-    pub artist_art_url: Option<String>,
+    pub tags: Option<Arc<str>>,
+    pub album_art_url: Option<Arc<str>>,
+    pub artist_art_url: Option<Arc<str>>,
 }
 
 impl std::fmt::Display for Album {

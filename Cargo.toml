@@ -8,28 +8,49 @@ repository = "https://github.com/lehuman/bandmix"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-anyhow = "1.0.102"
-crossbeam = { version = "0.8.4", features = ["crossbeam-queue"] }
-dashmap = "6.1.0"
+anyhow = "1.0.104"
+chrono = "0.4"
+crossbeam-queue = "0.3.14"
+dashmap = "6.2.1"
 gjson = "0.8.1"
-html-escape = "0.2.13"
-http-cache-reqwest = "0.16.0"
-savefile = "0.20.2"
+html-escape = "0.3.0"
+savefile = "0.20.6"
 localsavefile = "0.2.18"
-once_cell = "1.21.3"
-reqwest = { version = "0.12.28", features = ["blocking", "json"] }
-reqwest-middleware = "0.4.2"
-reqwest-retry = "0.7.0"
-rodio = { version = "0.21.1", features = ["playback", "tracing"] }
-scraper = "0.24.0"
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-31", "cuda", "directml", "tracing"] }
+bytes = "1.11.1"
+futures-util = "0.3"
+wreq = { version = "6.0.0-rc.31", features = ["brotli", "cookies", "deflate", "gzip", "stream", "zstd"] }
+wreq-util = { version = "3.0.0-rc.14", features = ["emulation", "emulation-compression"] }
+realfft = "3.5.1"
+rodio = { version = "0.22.2", features = ["playback", "tracing"] }
+scraper = "0.29.0"
 sharded-slab = "0.1.7"
-stream-download = { version = "0.22.9", features = ["reqwest-middleware"] }
-strum = { version = "0.27.2", features = ["derive"] }
-tokio = { version = "1.47.1", features = ["full"] }
+stream-download = { version = "0.24.7", default-features = false, features = ["http", "temp-storage"] }
+strum = { version = "0.28.0", features = ["derive"] }
+tokio = { version = "1.54.1", features = ["full"] }
 tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.22", features = ["env-filter"] }
+tracing-appender = "0.2.5"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 url = "2.5.8"
-reqwest-leaky-bucket = "0.4.0"
+zip = { version = "4.6.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+atomic-config = { path = "../atomic-config" }
+serde = { version = "1.0", features = ["derive"] }
+sha2 = "0.10.9"
+toml = "1.1"
+tempfile = "3.10"
+thiserror = "2.0"
+directories = "6.0"
+ratatui = "0.30.2"
+crossterm = { version = "0.29.0", features = ["events"] }
+ratatui-image = { version = "11.0.8", default-features = false, features = [
+    "crossterm",
+    "image-defaults",
+] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+rand = "0.10.3"
+clap = { version = "4.6.7", features = ["derive"] }
+
+
 
 [target.'cfg(target_os = "macos")'.dependencies]
 souvlaki = "0.8.3"
@@ -41,20 +62,31 @@ souvlaki = { version = "0.8.3", default-features = false, features = [
 
 [target.'cfg(windows)'.dependencies]
 souvlaki = "0.8.3"
+windows-strings = "0.5.1"
 windows = { version = "0.62.2", features = [
     "Media",
     "Win32_Foundation",
     "Win32_System_Console",
+    "Win32_System_Threading",
     "Win32_System_WinRT",
     "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Shell",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
     "Win32_System_LibraryLoader",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_Storage_EnhancedStorage",
+    "Win32_Graphics_Gdi",
 ] }
 
-[target.'cfg(windows)'.build-dependencies]
-embed-resource = "3.0.6"
+[build-dependencies]
+chrono = "0.4"
+embed-resource = "3.0.12"
 
 [dev-dependencies]
-criterion = { version = "0.7.0", features = ["html_reports"] }
+criterion = { version = "0.8.2", features = ["html_reports"] }
 
 [package.metadata.cargo-machete]
 ignored = ["savefile"]
