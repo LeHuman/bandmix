@@ -261,12 +261,46 @@ impl Api<'_> {
 
 #[tokio::test]
 async fn test_query_request() {
-    let url = DISCOVER_API
-        .build_query(&Function::get_web(0, None, None, None, None))
-        .expect("Failed to build url");
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    let res = DISCOVER_API.request_async(url).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/api/discover/3", listener.local_addr().unwrap());
+    let api = Api {
+        base_url: &base,
+        client: LazyLock::new(HTTPClient::from_bandcamp_defaults),
+    };
+    let body = r#"{"items":[]}"#;
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut request = [0; 4096];
+        let mut len = 0;
+        while len < request.len() {
+            let n = socket.read(&mut request[len..]).await.unwrap();
+            if n == 0 {
+                break;
+            }
+            len += n;
+            if request[..len].windows(4).any(|bytes| bytes == b"\r\n\r\n") {
+                break;
+            }
+        }
+        assert!(request[..len].starts_with(b"GET /api/discover/3/get_web?"));
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        socket.write_all(response.as_bytes()).await.unwrap();
+    });
 
-    assert!(res.is_ok());
-    assert!(!res.unwrap().is_empty());
+    let url = api
+        .build_query(&Function::get_web(2, Some(Genre::rock), None, None, None))
+        .unwrap();
+    assert!(url
+        .query_pairs()
+        .any(|(key, value)| key == "p" && value == "2"));
+    assert!(url
+        .query_pairs()
+        .any(|(key, value)| key == "g" && value == "rock"));
+    assert_eq!(api.request_async(url).await.unwrap(), body);
+    server.await.unwrap();
 }

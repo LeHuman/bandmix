@@ -253,16 +253,36 @@ pub async fn fetch_album_result(url: &str) -> Result<Album> {
     get_album(&html).ok_or_else(|| anyhow::anyhow!("Failed to parse album from {url}"))
 }
 
-#[tokio::test]
-async fn test_get_album() {
-    let mut _result = false;
-    let html = fetch_html_async("https://loscampesinos.bandcamp.com/album/all-hell")
-        .await
-        .expect("Failed to get html");
-    let _album = get_album(&html).expect("Failed to get Album");
-    println!("{_album}");
-    _result = true;
-    assert!(_result, "Failed to fetch album")
+#[test]
+fn get_album_reads_json_ld_album_and_track() {
+    let html = Html::parse_document(
+        r#"<script type="application/ld+json">
+        {
+            "name": "Example Album",
+            "byArtist": {"name": "Example Artist"},
+            "albumRelease": [{"additionalProperty": [
+                {"name": "item_type", "value": "a"},
+                {"name": "item_id", "value": "42"}
+            ]}],
+            "track": {"itemListElement": [{"position": 1, "item": {
+                "name": "Track One",
+                "additionalProperty": [
+                    {"name": "track_id", "value": "901"},
+                    {"name": "file_mp3-128", "value": "https://example.test/track.mp3"}
+                ]
+            }}]}
+        }
+        </script>"#,
+    );
+
+    let album = get_album(&html).unwrap();
+    assert_eq!(album.id, 42);
+    assert_eq!(album.name.as_ref(), "Example Album");
+    assert_eq!(album.artist.as_ref(), "Example Artist");
+    let track = &album.tracks[&901];
+    assert_eq!(track.album_id, album.id);
+    assert_eq!(track.num, 1);
+    assert_eq!(track.url.as_ref(), "https://example.test/track.mp3");
 }
 
 #[test]
