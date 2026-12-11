@@ -73,7 +73,7 @@ struct StreamHealthInner {
 impl StreamHealth {
     fn new() -> Self {
         let id = NEXT_STREAM_ID
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
             .expect("audio stream identity exhausted");
         Self(Arc::new(StreamHealthInner {
             id,

@@ -259,7 +259,7 @@ impl Bus {
     fn set_mode(&self, mode: Mode) {
         let _ = self
             .control
-            .fetch_update(Ordering::Release, Ordering::Relaxed, |control| {
+            .try_update(Ordering::Release, Ordering::Relaxed, |control| {
                 (control != u64::MAX).then_some(
                     (control & !STATE_MASK).wrapping_add(8) | (control & GATE_ACTIVE) | mode as u64,
                 )

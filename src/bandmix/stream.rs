@@ -130,7 +130,7 @@ impl<S: Source<Item = f32>> Source for FinishedSource<S> {
 
 fn advance_segment_id(segment_id: &AtomicU64) -> u64 {
     segment_id
-        .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |current| {
+        .try_update(Ordering::SeqCst, Ordering::SeqCst, |current| {
             current.checked_add(1)
         })
         .expect("playback segment identity exhausted")
@@ -183,7 +183,7 @@ impl std::fmt::Debug for StemAudio {
 impl StemAudio {
     fn new_pending(tempfile: Arc<NamedTempFile>, capture_active: bool) -> Self {
         let id = NEXT_STEM_AUDIO_ID
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
                 current.checked_add(1)
             })
             .expect("stem audio identity exhausted");

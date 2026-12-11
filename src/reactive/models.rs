@@ -138,7 +138,7 @@ impl Controller {
     pub(super) fn configure(&self, kind: Kind) {
         let _ = self
             .requested
-            .fetch_update(Ordering::Release, Ordering::Relaxed, |prev| {
+            .try_update(Ordering::Release, Ordering::Relaxed, |prev| {
                 (prev & KIND_MASK != kind as u64)
                     .then_some(prev.wrapping_add(4) & !KIND_MASK | kind as u64)
             });

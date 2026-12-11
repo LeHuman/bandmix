@@ -1121,7 +1121,7 @@ async fn discovery_load_albums_job(run: Arc<DiscoveryRun>) {
             break;
         };
         run.album_url_queued
-            .fetch_update(Relaxed, Relaxed, |v| Some(v.saturating_sub(1)))
+            .try_update(Relaxed, Relaxed, |v| Some(v.saturating_sub(1)))
             .ok();
 
         if tagged_url.generation != gen {
@@ -1306,7 +1306,7 @@ async fn discovery_load_tracks_job(run: Arc<DiscoveryRun>) {
             break;
         };
         run.album_queued
-            .fetch_update(Relaxed, Relaxed, |v| Some(v.saturating_sub(1)))
+            .try_update(Relaxed, Relaxed, |v| Some(v.saturating_sub(1)))
             .ok();
 
         if tagged_album.generation != gen {
